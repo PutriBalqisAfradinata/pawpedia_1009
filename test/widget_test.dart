@@ -1,30 +1,43 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pawpedia_1009/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Halaman login PawPedia 1009 tampil dan bisa validasi form', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const PawPediaApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('PawPedia 1009'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    await tester.tap(find.text('Masuk'));
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Email wajib diisi'), findsOneWidget);
+    expect(find.text('Kata sandi wajib diisi'), findsOneWidget);
+  });
+
+  testWidgets('Navigasi dari login ke daftar ras dan detail berhasil', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const PawPediaApp());
+
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'balqis@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).at(1), '123456');
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Affenpinscher'), findsOneWidget);
+
+    await tester.tap(find.text('Affenpinscher'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tentang Ras'), findsOneWidget);
+    expect(find.text('Germany'), findsOneWidget);
   });
 }
