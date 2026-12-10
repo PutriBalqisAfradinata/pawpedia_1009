@@ -1,48 +1,54 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'models/breed.dart';
 import 'pages/breed_detail_page.dart';
 import 'pages/login_page.dart';
 import 'pages/main_shell_page.dart';
 import 'pages/register_page.dart';
+import 'providers/breed_provider.dart';
+import 'providers/favorite_provider.dart';
+import 'providers/settings_provider.dart';
 import 'theme/app_theme.dart';
 
 void main() {
   runApp(const PawPediaApp());
 }
 
-class PawPediaApp extends StatefulWidget {
+class PawPediaApp extends StatelessWidget {
   const PawPediaApp({super.key});
 
   @override
-  State<PawPediaApp> createState() => _PawPediaAppState();
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider(create: (_) => BreedProvider()),
+        ChangeNotifierProvider(create: (_) => FavoriteProvider()),
+      ],
+      child: const _PawPediaMaterialApp(),
+    );
+  }
 }
 
-class _PawPediaAppState extends State<PawPediaApp> {
-  bool _isDarkMode = false;
-
-  void _toggleDarkMode(bool value) {
-    setState(() {
-      _isDarkMode = value;
-    });
-  }
+class _PawPediaMaterialApp extends StatelessWidget {
+  const _PawPediaMaterialApp();
 
   @override
   Widget build(BuildContext context) {
+    final isDarkMode = context.watch<SettingsProvider>().isDarkMode;
+
     return MaterialApp(
       title: 'PawPedia 1009',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme(),
       darkTheme: AppTheme.darkTheme(),
-      themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       initialRoute: '/login',
       routes: {
         '/login': (_) => const LoginPage(),
         '/register': (_) => const RegisterPage(),
-        '/main': (_) => MainShellPage(
-          isDarkMode: _isDarkMode,
-          onToggleDarkMode: _toggleDarkMode,
-        ),
+        '/main': (_) => const MainShellPage(),
       },
       onGenerateRoute: (settings) {
         if (settings.name == '/detail' && settings.arguments is Breed) {

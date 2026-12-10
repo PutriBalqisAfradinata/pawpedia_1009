@@ -1,21 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/favorite_provider.dart';
+import '../providers/settings_provider.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({
-    super.key,
-    required this.isDarkMode,
-    required this.onToggleDarkMode,
-  });
-
-  final bool isDarkMode;
-  final ValueChanged<bool> onToggleDarkMode;
+  const SettingsPage({super.key});
 
   Future<void> _confirmLogout(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Keluar Akun'),
-        content: const Text('Apakah kamu yakin ingin keluar dari PawPedia 1009?'),
+        content: const Text(
+          'Apakah kamu yakin ingin keluar dari PawPedia 1009?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -38,6 +37,8 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final settings = context.watch<SettingsProvider>();
+    final favoriteCount = context.watch<FavoriteProvider>().count;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan & Profil')),
@@ -71,7 +72,7 @@ class SettingsPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Akun Firebase akan tampil di sini',
+                          '$favoriteCount ras tersimpan di favorit',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -93,16 +94,36 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Card(
-            child: SwitchListTile(
-              secondary: Icon(
-                isDarkMode
-                    ? Icons.dark_mode_outlined
-                    : Icons.light_mode_outlined,
-              ),
-              title: const Text('Mode Gelap'),
-              subtitle: const Text('Ubah tema terang atau gelap'),
-              value: isDarkMode,
-              onChanged: onToggleDarkMode,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: Icon(
+                    settings.isDarkMode
+                        ? Icons.dark_mode_outlined
+                        : Icons.light_mode_outlined,
+                  ),
+                  title: const Text('Mode Gelap'),
+                  subtitle: const Text('Ubah tema terang atau gelap'),
+                  value: settings.isDarkMode,
+                  onChanged: (value) {
+                    context.read<SettingsProvider>().setDarkMode(value);
+                  },
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  secondary: Icon(
+                    settings.isGridView
+                        ? Icons.grid_view_rounded
+                        : Icons.view_list_rounded,
+                  ),
+                  title: const Text('Tampilan Grid'),
+                  subtitle: const Text('Tampilkan daftar ras dalam bentuk grid'),
+                  value: settings.isGridView,
+                  onChanged: (value) {
+                    context.read<SettingsProvider>().setGridView(value);
+                  },
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 20),
@@ -135,10 +156,7 @@ class SettingsPage extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: () => _confirmLogout(context),
             icon: Icon(Icons.logout_rounded, color: colorScheme.error),
-            label: Text(
-              'Keluar',
-              style: TextStyle(color: colorScheme.error),
-            ),
+            label: Text('Keluar', style: TextStyle(color: colorScheme.error)),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
               side: BorderSide(color: colorScheme.error.withAlpha(140)),

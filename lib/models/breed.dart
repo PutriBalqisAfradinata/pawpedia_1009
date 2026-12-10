@@ -161,7 +161,7 @@ class BreedImage {
   final String? license;
 
   factory BreedImage.fromJson(Map<String, dynamic> json) {
-    final attribution = json['attribution'] as Map<String, dynamic>?;
+    final attribution = _asMap(json['attribution']);
     return BreedImage(
       id: (json['id'] ?? '').toString(),
       url: json['url'] as String?,
@@ -226,13 +226,9 @@ class Breed {
   final String? groupName;
 
   factory Breed.fromJson(Map<String, dynamic> json, {String? groupName}) {
-    final attributes =
-        (json['attributes'] as Map<String, dynamic>?) ??
-        const <String, dynamic>{};
-    final relationships = json['relationships'] as Map<String, dynamic>?;
-    final groupData =
-        (relationships?['group'] as Map<String, dynamic>?)?['data']
-            as Map<String, dynamic>?;
+    final attributes = _asMap(json['attributes']) ?? const <String, dynamic>{};
+    final relationships = _asMap(json['relationships']);
+    final groupData = _asMap(_asMap(relationships?['group'])?['data']);
     final rawImages = attributes['images'] as List<dynamic>? ?? const [];
 
     return Breed(
@@ -245,29 +241,18 @@ class Breed {
           ? (attributes['description'] as String).trim()
           : 'Deskripsi belum tersedia.',
       hypoallergenic: attributes['hypoallergenic'] == true,
-      life: RangeValue.fromJson(attributes['life'] as Map<String, dynamic>?),
-      maleWeight: RangeValue.fromJson(
-        attributes['male_weight'] as Map<String, dynamic>?,
-      ),
-      femaleWeight: RangeValue.fromJson(
-        attributes['female_weight'] as Map<String, dynamic>?,
-      ),
-      maleHeight: RangeValue.fromJson(
-        attributes['male_height'] as Map<String, dynamic>?,
-      ),
-      femaleHeight: RangeValue.fromJson(
-        attributes['female_height'] as Map<String, dynamic>?,
-      ),
-      origin: BreedOrigin.fromJson(
-        attributes['origin'] as Map<String, dynamic>?,
-      ),
-      coat: BreedCoat.fromJson(attributes['coat'] as Map<String, dynamic>?),
-      traits: BreedTraits.fromJson(
-        attributes['traits'] as Map<String, dynamic>?,
-      ),
+      life: RangeValue.fromJson(_asMap(attributes['life'])),
+      maleWeight: RangeValue.fromJson(_asMap(attributes['male_weight'])),
+      femaleWeight: RangeValue.fromJson(_asMap(attributes['female_weight'])),
+      maleHeight: RangeValue.fromJson(_asMap(attributes['male_height'])),
+      femaleHeight: RangeValue.fromJson(_asMap(attributes['female_height'])),
+      origin: BreedOrigin.fromJson(_asMap(attributes['origin'])),
+      coat: BreedCoat.fromJson(_asMap(attributes['coat'])),
+      traits: BreedTraits.fromJson(_asMap(attributes['traits'])),
       otherNames: _parseStringList(attributes['other_names']),
       recognizedBy: _parseStringList(attributes['recognized_by']),
       images: rawImages
+          .map(_asMap)
           .whereType<Map<String, dynamic>>()
           .map(BreedImage.fromJson)
           .toList(),
@@ -347,6 +332,12 @@ class Breed {
     }
     return femaleHeight.format('cm');
   }
+}
+
+Map<String, dynamic>? _asMap(dynamic value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) return Map<String, dynamic>.from(value);
+  return null;
 }
 
 num? _parseNum(dynamic value) {

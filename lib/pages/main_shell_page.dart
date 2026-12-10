@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../providers/favorite_provider.dart';
 import 'favorites_page.dart';
 import 'home_page.dart';
 import 'settings_page.dart';
 
 class MainShellPage extends StatefulWidget {
-  const MainShellPage({
-    super.key,
-    required this.isDarkMode,
-    required this.onToggleDarkMode,
-  });
-
-  final bool isDarkMode;
-  final ValueChanged<bool> onToggleDarkMode;
+  const MainShellPage({super.key});
 
   @override
   State<MainShellPage> createState() => _MainShellPageState();
@@ -21,19 +16,18 @@ class MainShellPage extends StatefulWidget {
 class _MainShellPageState extends State<MainShellPage> {
   int _selectedIndex = 0;
 
+  static const List<Widget> _pages = [
+    HomePage(),
+    FavoritesPage(),
+    SettingsPage(),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      const HomePage(),
-      const FavoritesPage(),
-      SettingsPage(
-        isDarkMode: widget.isDarkMode,
-        onToggleDarkMode: widget.onToggleDarkMode,
-      ),
-    ];
+    final favoriteCount = context.watch<FavoriteProvider>().count;
 
     return Scaffold(
-      body: IndexedStack(index: _selectedIndex, children: pages),
+      body: IndexedStack(index: _selectedIndex, children: _pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
@@ -41,18 +35,26 @@ class _MainShellPageState extends State<MainShellPage> {
             _selectedIndex = index;
           });
         },
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.pets_outlined),
             selectedIcon: Icon(Icons.pets),
             label: 'Jelajah',
           ),
           NavigationDestination(
-            icon: Icon(Icons.favorite_outline),
-            selectedIcon: Icon(Icons.favorite),
+            icon: Badge(
+              isLabelVisible: favoriteCount > 0,
+              label: Text('$favoriteCount'),
+              child: const Icon(Icons.favorite_outline),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: favoriteCount > 0,
+              label: Text('$favoriteCount'),
+              child: const Icon(Icons.favorite),
+            ),
             label: 'Favorit',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.settings_outlined),
             selectedIcon: Icon(Icons.settings),
             label: 'Pengaturan',
