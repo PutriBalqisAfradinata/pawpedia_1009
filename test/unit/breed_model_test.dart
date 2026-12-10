@@ -3,7 +3,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pawpedia_1009/models/breed.dart';
 import 'package:pawpedia_1009/models/dog_fact.dart';
 import 'package:pawpedia_1009/models/dog_group.dart';
+import 'package:pawpedia_1009/providers/breed_provider.dart';
 import 'package:pawpedia_1009/providers/favorite_provider.dart';
+import 'package:pawpedia_1009/services/dog_api_service.dart';
+
+class _StubDogApiService extends DogApiService {
+  _StubDogApiService({this.breeds = sampleBreeds, this.throwError = false});
+
+  final List<Breed> breeds;
+  final bool throwError;
+
+  @override
+  Future<List<DogGroup>> fetchGroups() async => const [];
+
+  @override
+  Future<DogFact?> fetchRandomFact() async => null;
+
+  @override
+  Future<BreedsPageResult> fetchBreeds({
+    int page = 1,
+    int pageSize = 30,
+    Map<String, String> groupNamesById = const {},
+  }) async {
+    if (throwError) {
+      throw const DogApiException('Koneksi gagal');
+    }
+    return BreedsPageResult(
+      breeds: breeds,
+      currentPage: 1,
+      nextPage: null,
+      totalRecords: breeds.length,
+    );
+  }
+}
 
 void main() {
   group('Model fromJson', () {
@@ -96,6 +128,43 @@ void main() {
       provider.removeFavorite(breed.id);
       expect(provider.isFavorite(breed.id), isFalse);
       expect(provider.getNote(breed.id), '');
+    });
+  });
+
+  group('BreedProvider dengan fake DogApiService', () {
+    test('loadInitialData mengubah status menjadi loaded saat data tersedia', () async {
+      final provider = BreedProvider(
+        apiService: _StubDogApiService(breeds: sampleBreeds),
+        autoLoad: false,
+      );
+
+      await provider.loadInitialData();
+
+      expect(provider.status, BreedLoadStatus.loaded);
+      expect(provider.breeds.length, sampleBreeds.length);
+    });
+
+    test('loadInitialData mengubah status menjadi empty saat data kosong', () async {
+      final provider = BreedProvider(
+        apiService: _StubDogApiService(breeds: const []),
+        autoLoad: false,
+      );
+
+      await provider.loadInitialData();
+
+      expect(provider.status, BreedLoadStatus.empty);
+    });
+
+    test('loadInitialData mengubah status menjadi error saat gagal', () async {
+      final provider = BreedProvider(
+        apiService: _StubDogApiService(throwError: true),
+        autoLoad: false,
+      );
+
+      await provider.loadInitialData();
+
+      expect(provider.status, BreedLoadStatus.error);
+      expect(provider.errorMessage, 'Koneksi gagal');
     });
   });
 }

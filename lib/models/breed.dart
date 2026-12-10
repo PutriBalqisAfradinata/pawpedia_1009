@@ -363,7 +363,7 @@ List<String> _parseStringList(dynamic value) {
   return const [];
 }
 
-/// Data contoh sementara sebelum integrasi REST API (dogapi.dog) di Fase 3.
+/// Data contoh ras anjing untuk keperluan pengujian unit/widget test (fake).
 const List<Breed> sampleBreeds = [
   Breed(
     id: '036feed0-da8a-42c9-ab9a-57449b530b13',

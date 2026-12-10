@@ -5,6 +5,8 @@ import '../models/breed.dart';
 import '../providers/breed_provider.dart';
 import '../providers/favorite_provider.dart';
 import '../providers/settings_provider.dart';
+import '../widgets/breed_network_image.dart';
+import '../widgets/state_views.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -28,12 +30,9 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final breedProvider = context.watch<BreedProvider>();
     final favoriteProvider = context.watch<FavoriteProvider>();
     final isGridView = context.watch<SettingsProvider>().isGridView;
-    final breeds = breedProvider.filteredBreeds;
 
     return Scaffold(
       appBar: AppBar(
@@ -54,6 +53,15 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Muat ulang data',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: breedProvider.status == BreedLoadStatus.loading
+                ? null
+                : () {
+                    context.read<BreedProvider>().loadInitialData();
+                  },
+          ),
+          IconButton(
             tooltip: isGridView ? 'Tampilan Daftar' : 'Tampilan Grid',
             icon: Icon(
               isGridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
@@ -64,127 +72,223 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: Column(
+      body: _buildBody(
+        context,
+        breedProvider: breedProvider,
+        favoriteProvider: favoriteProvider,
+        isGridView: isGridView,
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context, {
+    required BreedProvider breedProvider,
+    required FavoriteProvider favoriteProvider,
+    required bool isGridView,
+  }) {
+    switch (breedProvider.status) {
+      case BreedLoadStatus.initial:
+      case BreedLoadStatus.loading:
+        return const LoadingStateView();
+      case BreedLoadStatus.error:
+        return ErrorStateView(
+          message:
+              breedProvider.errorMessage ??
+              'Terjadi kendala saat mengambil data ras anjing.',
+          onRetry: () {
+            context.read<BreedProvider>().loadInitialData();
+          },
+        );
+      case BreedLoadStatus.empty:
+        return EmptyStateView(
+          icon: Icons.pets_outlined,
+          title: 'Belum Ada Data Ras',
+          subtitle: 'Server belum mengembalikan daftar ras anjing.',
+          actionLabel: 'Muat Ulang',
+          onAction: () {
+            context.read<BreedProvider>().loadInitialData();
+          },
+        );
+      case BreedLoadStatus.loaded:
+        final breeds = breedProvider.filteredBreeds;
+        return Column(
+          children: [
+            _buildHeaderControls(context, breedProvider),
+            Expanded(
+              child: breeds.isEmpty
+                  ? EmptyStateView(
+                      title: 'Ras Anjing Tidak Ditemukan',
+                      subtitle:
+                          'Coba kata kunci lain atau ubah filter kelompok ras.',
+                      actionLabel: 'Reset Filter',
+                      onAction: () {
+                        _searchController.clear();
+                        context.read<BreedProvider>().clearFilters();
+                      },
+                    )
+                  : isGridView
+                  ? GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.76,
+                          ),
+                      itemCount: breeds.length,
+                      itemBuilder: (context, index) {
+                        final breed = breeds[index];
+                        final isFav = favoriteProvider.isFavorite(breed.id);
+                        return _BreedGridCard(
+                          breed: breed,
+                          isFavorite: isFav,
+                          onTap: () => _openBreedDetail(context, breed),
+                          onToggleFavorite: () {
+                            context.read<FavoriteProvider>().toggleFavorite(
+                              breed,
+                            );
+                          },
+                        );
+                      },
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      itemCount: breeds.length,
+                      itemBuilder: (context, index) {
+                        final breed = breeds[index];
+                        final isFav = favoriteProvider.isFavorite(breed.id);
+                        return _BreedListCard(
+                          breed: breed,
+                          isFavorite: isFav,
+                          onTap: () => _openBreedDetail(context, breed),
+                          onToggleFavorite: () {
+                            context.read<FavoriteProvider>().toggleFavorite(
+                              breed,
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+    }
+  }
+
+  Widget _buildHeaderControls(
+    BuildContext context,
+    BreedProvider breedProvider,
+  ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final fact = breedProvider.dailyFact;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: _searchController,
-                  onChanged: (value) {
-                    context.read<BreedProvider>().setSearchQuery(value);
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'Cari ras anjing atau negara asal...',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: breedProvider.searchQuery.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'Hapus pencarian',
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () {
-                              _searchController.clear();
-                              context.read<BreedProvider>().setSearchQuery('');
-                            },
-                          )
-                        : null,
+          if (fact != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer.withAlpha(130),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lightbulb_outline_rounded,
+                    size: 20,
+                    color: colorScheme.primary,
                   ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      fact.body,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Fakta lainnya',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      size: 18,
+                      color: colorScheme.primary,
+                    ),
+                    onPressed: () {
+                      context.read<BreedProvider>().refreshFact();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          TextField(
+            controller: _searchController,
+            onChanged: (value) {
+              context.read<BreedProvider>().setSearchQuery(value);
+            },
+            decoration: InputDecoration(
+              hintText: 'Cari ras anjing atau negara asal...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: breedProvider.searchQuery.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Hapus pencarian',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _searchController.clear();
+                        context.read<BreedProvider>().setSearchQuery('');
+                      },
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                FilterChip(
+                  label: const Text('Hypoallergenic'),
+                  selected: breedProvider.hypoallergenicOnly,
+                  onSelected: (selected) {
+                    context.read<BreedProvider>().setHypoallergenicOnly(
+                      selected,
+                    );
+                  },
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    FilterChip(
-                      label: const Text('Hypoallergenic'),
-                      selected: breedProvider.hypoallergenicOnly,
+                if (breedProvider.groups.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Semua Kelompok'),
+                    selected: breedProvider.selectedGroupId == null,
+                    onSelected: (_) {
+                      context.read<BreedProvider>().setSelectedGroupId(null);
+                    },
+                  ),
+                  for (final group in breedProvider.groups) ...[
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: Text(group.name),
+                      selected: breedProvider.selectedGroupId == group.id,
                       onSelected: (selected) {
-                        context.read<BreedProvider>().setHypoallergenicOnly(
-                          selected,
+                        context.read<BreedProvider>().setSelectedGroupId(
+                          selected ? group.id : null,
                         );
                       },
                     ),
                   ],
-                ),
+                ],
               ],
             ),
-          ),
-          Expanded(
-            child: breeds.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.search_off_rounded,
-                            size: 48,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Ras anjing tidak ditemukan',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              context.read<BreedProvider>().clearFilters();
-                            },
-                            child: const Text('Reset filter'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : isGridView
-                ? GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 0.78,
-                        ),
-                    itemCount: breeds.length,
-                    itemBuilder: (context, index) {
-                      final breed = breeds[index];
-                      final isFav = favoriteProvider.isFavorite(breed.id);
-                      return _BreedGridCard(
-                        breed: breed,
-                        isFavorite: isFav,
-                        onTap: () => _openBreedDetail(context, breed),
-                        onToggleFavorite: () {
-                          context.read<FavoriteProvider>().toggleFavorite(
-                            breed,
-                          );
-                        },
-                      );
-                    },
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                    itemCount: breeds.length,
-                    itemBuilder: (context, index) {
-                      final breed = breeds[index];
-                      final isFav = favoriteProvider.isFavorite(breed.id);
-                      return _BreedListCard(
-                        breed: breed,
-                        isFavorite: isFav,
-                        onTap: () => _openBreedDetail(context, breed),
-                        onToggleFavorite: () {
-                          context.read<FavoriteProvider>().toggleFavorite(
-                            breed,
-                          );
-                        },
-                      );
-                    },
-                  ),
           ),
         ],
       ),
@@ -216,21 +320,16 @@ class _BreedListCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.pets_rounded,
-                  size: 30,
-                  color: colorScheme.onSecondaryContainer,
-                ),
+              BreedNetworkImage(
+                imageUrl: breed.primaryImageUrl,
+                width: 72,
+                height: 72,
+                borderRadius: BorderRadius.circular(12),
+                placeholderIconSize: 30,
+                semanticLabel: 'Foto ${breed.name}',
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -243,7 +342,7 @@ class _BreedListCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
                       '${breed.groupName ?? 'Ras Anjing'} • ${breed.originCountry}',
                       maxLines: 1,
@@ -326,13 +425,10 @@ class _BreedGridCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Container(
-                    color: colorScheme.secondaryContainer,
-                    child: Icon(
-                      Icons.pets_rounded,
-                      size: 44,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
+                  BreedNetworkImage(
+                    imageUrl: breed.primaryImageUrl,
+                    placeholderIconSize: 44,
+                    semanticLabel: 'Foto ${breed.name}',
                   ),
                   Positioned(
                     top: 6,

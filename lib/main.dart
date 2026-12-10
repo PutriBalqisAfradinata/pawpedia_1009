@@ -9,6 +9,7 @@ import 'pages/register_page.dart';
 import 'providers/breed_provider.dart';
 import 'providers/favorite_provider.dart';
 import 'providers/settings_provider.dart';
+import 'services/dog_api_service.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -16,14 +17,18 @@ void main() {
 }
 
 class PawPediaApp extends StatelessWidget {
-  const PawPediaApp({super.key});
+  const PawPediaApp({super.key, this.apiService});
+
+  final DogApiService? apiService;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
-        ChangeNotifierProvider(create: (_) => BreedProvider()),
+        ChangeNotifierProvider(
+          create: (_) => BreedProvider(apiService: apiService),
+        ),
         ChangeNotifierProvider(create: (_) => FavoriteProvider()),
       ],
       child: const _PawPediaMaterialApp(),

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../models/breed.dart';
 import '../providers/favorite_provider.dart';
+import '../widgets/breed_network_image.dart';
+import '../widgets/state_views.dart';
 
 class FavoritesPage extends StatelessWidget {
   const FavoritesPage({super.key});
@@ -53,42 +55,11 @@ class FavoritesPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Ras Favorit')),
       body: favorites.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer.withAlpha(120),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.favorite_outline_rounded,
-                        size: 48,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Belum Ada Ras Favorit',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Ketuk ikon hati pada ras anjing yang kamu sukai untuk menyimpannya di sini.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          ? const EmptyStateView(
+              icon: Icons.favorite_outline_rounded,
+              title: 'Belum Ada Ras Favorit',
+              subtitle:
+                  'Ketuk ikon hati pada ras anjing yang kamu sukai untuk menyimpannya di sini.',
             )
           : ListView.builder(
               padding: const EdgeInsets.all(16),
@@ -105,17 +76,13 @@ class FavoritesPage extends StatelessWidget {
                       horizontal: 14,
                       vertical: 8,
                     ),
-                    leading: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.pets_rounded,
-                        color: colorScheme.onSecondaryContainer,
-                      ),
+                    leading: BreedNetworkImage(
+                      imageUrl: breed.primaryImageUrl,
+                      width: 56,
+                      height: 56,
+                      borderRadius: BorderRadius.circular(12),
+                      placeholderIconSize: 26,
+                      semanticLabel: 'Foto ${breed.name}',
                     ),
                     title: Text(
                       breed.name,

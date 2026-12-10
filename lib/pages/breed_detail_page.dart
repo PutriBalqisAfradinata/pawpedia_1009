@@ -3,11 +3,19 @@ import 'package:provider/provider.dart';
 
 import '../models/breed.dart';
 import '../providers/favorite_provider.dart';
+import '../widgets/breed_network_image.dart';
 
-class BreedDetailPage extends StatelessWidget {
+class BreedDetailPage extends StatefulWidget {
   const BreedDetailPage({super.key, required this.breed});
 
   final Breed breed;
+
+  @override
+  State<BreedDetailPage> createState() => _BreedDetailPageState();
+}
+
+class _BreedDetailPageState extends State<BreedDetailPage> {
+  int _currentImageIndex = 0;
 
   Future<void> _showNoteDialog(BuildContext context, String currentNote) async {
     final controller = TextEditingController(text: currentNote);
@@ -37,17 +45,22 @@ class BreedDetailPage extends StatelessWidget {
     controller.dispose();
 
     if (result != null && context.mounted) {
-      context.read<FavoriteProvider>().updateNote(breed.id, result);
+      context.read<FavoriteProvider>().updateNote(widget.breed.id, result);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final breed = widget.breed;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final favoriteProvider = context.watch<FavoriteProvider>();
     final isFavorite = favoriteProvider.isFavorite(breed.id);
     final note = favoriteProvider.getNote(breed.id);
+    final hasCoatInfo =
+        breed.coat.type != null ||
+        breed.coat.length != null ||
+        breed.coat.colors.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -70,33 +83,10 @@ class BreedDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Container(
-            height: 220,
-            decoration: BoxDecoration(
-              color: colorScheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.pets_rounded,
-                  size: 64,
-                  color: colorScheme.onSecondaryContainer,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  breed.name,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: colorScheme.onSecondaryContainer,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _buildImageGallery(context, breed),
           const SizedBox(height: 20),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Text(
@@ -175,6 +165,42 @@ class BreedDetailPage extends StatelessWidget {
             breed.description,
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.6),
           ),
+          if (hasCoatInfo) ...[
+            const SizedBox(height: 20),
+            Text(
+              'Informasi Bulu',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (breed.coat.type != null || breed.coat.length != null)
+                      Text(
+                        'Tipe: ${breed.coat.type ?? '-'} • Panjang: ${breed.coat.length ?? '-'}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    if (breed.coat.colors.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Warna: ${breed.coat.colors.join(', ')}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
           if (breed.traits.temperament.isNotEmpty) ...[
             const SizedBox(height: 20),
             Text(
@@ -242,10 +268,15 @@ class BreedDetailPage extends StatelessWidget {
             const SizedBox(height: 20),
             Card(
               child: ListTile(
-                leading: Icon(Icons.edit_note_rounded, color: colorScheme.primary),
+                leading: Icon(
+                  Icons.edit_note_rounded,
+                  color: colorScheme.primary,
+                ),
                 title: const Text('Catatan Pribadi'),
                 subtitle: Text(
-                  note.isEmpty ? 'Ketuk untuk menambah catatan tentang ras ini' : note,
+                  note.isEmpty
+                      ? 'Ketuk untuk menambah catatan tentang ras ini'
+                      : note,
                 ),
                 trailing: const Icon(Icons.edit_outlined),
                 onTap: () => _showNoteDialog(context, note),
@@ -253,6 +284,67 @@ class BreedDetailPage extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImageGallery(BuildContext context, Breed breed) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final images = breed.images;
+
+    if (images.length <= 1) {
+      return BreedNetworkImage(
+        imageUrl: breed.detailImageUrl,
+        height: 240,
+        borderRadius: BorderRadius.circular(20),
+        placeholderIconSize: 64,
+        semanticLabel: 'Foto ${breed.name}',
+      );
+    }
+
+    return SizedBox(
+      height: 240,
+      child: Stack(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: PageView.builder(
+              itemCount: images.length,
+              onPageChanged: (index) {
+                setState(() {
+                  _currentImageIndex = index;
+                });
+              },
+              itemBuilder: (context, index) {
+                return BreedNetworkImage(
+                  imageUrl: images[index].bestDetailUrl,
+                  height: 240,
+                  placeholderIconSize: 64,
+                  semanticLabel: 'Foto ${breed.name} ${index + 1}',
+                );
+              },
+            ),
+          ),
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: colorScheme.scrim.withAlpha(160),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '${_currentImageIndex + 1} / ${images.length}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
