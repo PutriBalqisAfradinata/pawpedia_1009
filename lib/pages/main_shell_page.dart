@@ -27,7 +27,16 @@ class _MainShellPageState extends State<MainShellPage> {
     final favoriteCount = context.watch<FavoriteProvider>().count;
 
     return Scaffold(
-      body: IndexedStack(index: _selectedIndex, children: _pages),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          for (var i = 0; i < _pages.length; i++)
+            HeroMode(
+              enabled: _selectedIndex == i,
+              child: _pages[i],
+            ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {

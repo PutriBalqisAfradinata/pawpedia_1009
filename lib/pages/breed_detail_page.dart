@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/breed.dart';
 import '../providers/favorite_provider.dart';
+import '../widgets/animated_favorite_button.dart';
 import '../widgets/breed_network_image.dart';
 
 class BreedDetailPage extends StatefulWidget {
@@ -76,14 +77,8 @@ class _BreedDetailPageState extends State<BreedDetailPage> {
       appBar: AppBar(
         title: Text(breed.name),
         actions: [
-          IconButton(
-            tooltip: isFavorite ? 'Hapus dari favorit' : 'Simpan ke favorit',
-            icon: Icon(
-              isFavorite
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
-              color: isFavorite ? colorScheme.primary : null,
-            ),
+          AnimatedFavoriteButton(
+            isFavorite: isFavorite,
             onPressed: () async {
               final added = await context
                   .read<FavoriteProvider>()
@@ -317,59 +312,72 @@ class _BreedDetailPageState extends State<BreedDetailPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final images = breed.images;
+    final heroTag = 'breed-image-${breed.id}';
 
     if (images.length <= 1) {
-      return BreedNetworkImage(
-        imageUrl: breed.detailImageUrl,
-        height: 240,
-        borderRadius: BorderRadius.circular(20),
-        placeholderIconSize: 64,
-        semanticLabel: 'Foto ${breed.name}',
+      return Hero(
+        tag: heroTag,
+        child: BreedNetworkImage(
+          imageUrl: breed.detailImageUrl,
+          height: 240,
+          borderRadius: BorderRadius.circular(20),
+          placeholderIconSize: 64,
+          semanticLabel: 'Foto ${breed.name}',
+        ),
       );
     }
 
-    return SizedBox(
-      height: 240,
-      child: Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: PageView.builder(
-              itemCount: images.length,
-              onPageChanged: (index) {
-                setState(() {
-                  _currentImageIndex = index;
-                });
-              },
-              itemBuilder: (context, index) {
-                return BreedNetworkImage(
-                  imageUrl: images[index].bestDetailUrl,
-                  height: 240,
-                  placeholderIconSize: 64,
-                  semanticLabel: 'Foto ${breed.name} ${index + 1}',
-                );
-              },
-            ),
-          ),
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: colorScheme.scrim.withAlpha(160),
-                borderRadius: BorderRadius.circular(12),
+    return Hero(
+      tag: heroTag,
+      child: SizedBox(
+        height: 240,
+        child: Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: PageView.builder(
+                itemCount: images.length,
+                onPageChanged: (index) {
+                  setState(() {
+                    _currentImageIndex = index;
+                  });
+                },
+                itemBuilder: (context, index) {
+                  return BreedNetworkImage(
+                    imageUrl: images[index].bestDetailUrl,
+                    height: 240,
+                    placeholderIconSize: 64,
+                    semanticLabel: 'Foto ${breed.name} ${index + 1}',
+                  );
+                },
               ),
-              child: Text(
-                '${_currentImageIndex + 1} / ${images.length}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
+            ),
+            Positioned(
+              right: 12,
+              bottom: 12,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.scrim.withAlpha(160),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${_currentImageIndex + 1} / ${images.length}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -431,6 +439,7 @@ class _TraitBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final clamped = score.clamp(0, 5);
+    final targetValue = clamped / 5;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -450,12 +459,19 @@ class _TraitBar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: clamped / 5,
-              minHeight: 7,
-            ),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: targetValue),
+            duration: const Duration(milliseconds: 550),
+            curve: Curves.easeOutCubic,
+            builder: (context, animatedValue, _) {
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: animatedValue,
+                  minHeight: 7,
+                ),
+              );
+            },
           ),
         ],
       ),
