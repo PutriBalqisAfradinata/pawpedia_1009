@@ -1,10 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pawpedia_1009/models/breed.dart';
 import 'package:pawpedia_1009/models/dog_fact.dart';
 import 'package:pawpedia_1009/models/dog_group.dart';
+import 'package:pawpedia_1009/models/favorite_breed.dart';
 import 'package:pawpedia_1009/providers/breed_provider.dart';
 import 'package:pawpedia_1009/providers/favorite_provider.dart';
+import 'package:pawpedia_1009/providers/settings_provider.dart';
+import 'package:pawpedia_1009/services/db_helper.dart';
 import 'package:pawpedia_1009/services/dog_api_service.dart';
 
 class _StubDogApiService extends DogApiService {
@@ -37,8 +41,48 @@ class _StubDogApiService extends DogApiService {
   }
 }
 
+class FakeDatabaseHelper extends DatabaseHelper {
+  final Map<String, FavoriteBreed> _rows = {};
+
+  @override
+  Future<List<FavoriteBreed>> getAllFavorites() async {
+    final items = _rows.values.toList()
+      ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
+    return items;
+  }
+
+  @override
+  Future<void> insertFavorite(
+    Breed breed, {
+    String note = '',
+    DateTime? savedAt,
+  }) async {
+    _rows[breed.id] = FavoriteBreed(
+      breed: breed,
+      note: note,
+      savedAt: savedAt ?? DateTime.now(),
+    );
+  }
+
+  @override
+  Future<void> updateFavoriteNote(String breedId, String note) async {
+    final existing = _rows[breedId];
+    if (existing == null) return;
+    _rows[breedId] = FavoriteBreed(
+      breed: existing.breed,
+      note: note,
+      savedAt: existing.savedAt,
+    );
+  }
+
+  @override
+  Future<void> deleteFavorite(String breedId) async {
+    _rows.remove(breedId);
+  }
+}
+
 void main() {
-  group('Model fromJson', () {
+  group('Model fromJson & FavoriteBreed SQLite mapping', () {
     test('Breed.fromJson memparsing respons lengkap dogapi.dog dengan benar', () {
       final json = {
         'id': '036feed0-da8a-42c9-ab9a-57449b530b13',
@@ -109,25 +153,66 @@ void main() {
       expect(group.name, 'Herding Group');
       expect(fact.body, 'Anjing memiliki penciuman yang tajam.');
     });
+
+    test('FavoriteBreed.toMap dan fromMap menjaga detail ras & catatan', () {
+      final entry = FavoriteBreed(
+        breed: sampleBreeds.first,
+        note: 'Ramah apartemen',
+        savedAt: DateTime.utc(2026, 12, 11),
+      );
+
+      final map = entry.toMap();
+      final restored = FavoriteBreed.fromMap(map);
+
+      expect(restored.breed.id, sampleBreeds.first.id);
+      expect(restored.breed.name, 'Affenpinscher');
+      expect(restored.breed.originCountry, 'Germany');
+      expect(restored.breed.groupName, 'Toy Group');
+      expect(restored.note, 'Ramah apartemen');
+    });
   });
 
-  group('FavoriteProvider', () {
-    test('toggleFavorite, updateNote, dan removeFavorite memperbarui state', () {
-      final provider = FavoriteProvider();
+  group('Penyimpanan lokal FavoriteProvider & SettingsProvider', () {
+    test('FavoriteProvider menyimpan dan memuat ulang data dari storage', () async {
+      final fakeDb = FakeDatabaseHelper();
+      final provider = FavoriteProvider(dbHelper: fakeDb, autoLoad: false);
       final breed = sampleBreeds.first;
 
-      expect(provider.isFavorite(breed.id), isFalse);
+      await provider.toggleFavorite(breed);
+      await provider.updateNote(breed.id, 'Cocok untuk apartemen');
 
-      provider.toggleFavorite(breed);
-      expect(provider.isFavorite(breed.id), isTrue);
-      expect(provider.count, 1);
+      // Simulasikan aplikasi ditutup dan dibuka ulang dengan storage yang sama
+      final reloadedProvider = FavoriteProvider(
+        dbHelper: fakeDb,
+        autoLoad: false,
+      );
+      await reloadedProvider.loadFavorites();
 
-      provider.updateNote(breed.id, 'Cocok untuk apartemen');
-      expect(provider.getNote(breed.id), 'Cocok untuk apartemen');
+      expect(reloadedProvider.isFavorite(breed.id), isTrue);
+      expect(reloadedProvider.count, 1);
+      expect(reloadedProvider.getNote(breed.id), 'Cocok untuk apartemen');
 
-      provider.removeFavorite(breed.id);
-      expect(provider.isFavorite(breed.id), isFalse);
-      expect(provider.getNote(breed.id), '');
+      await reloadedProvider.removeFavorite(breed.id);
+      expect(reloadedProvider.isFavorite(breed.id), isFalse);
+    });
+
+    test('SettingsProvider menyimpan preferensi ke SharedPreferences', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsProvider(autoLoad: false);
+      await settings.loadSettings();
+
+      expect(settings.isDarkMode, isFalse);
+      expect(settings.isGridView, isFalse);
+
+      await settings.setDarkMode(true);
+      await settings.setGridView(true);
+
+      // Buat instance baru untuk memastikan nilai terbaca kembali
+      final reloaded = SettingsProvider(autoLoad: false);
+      await reloaded.loadSettings();
+
+      expect(reloaded.isDarkMode, isTrue);
+      expect(reloaded.isGridView, isTrue);
     });
   });
 

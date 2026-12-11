@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pawpedia_1009/main.dart';
 import 'package:pawpedia_1009/models/breed.dart';
 import 'package:pawpedia_1009/models/dog_fact.dart';
 import 'package:pawpedia_1009/models/dog_group.dart';
+import 'package:pawpedia_1009/models/favorite_breed.dart';
+import 'package:pawpedia_1009/services/db_helper.dart';
 import 'package:pawpedia_1009/services/dog_api_service.dart';
 
 class FakeDogApiService extends DogApiService {
@@ -54,12 +57,56 @@ class FakeDogApiService extends DogApiService {
   }
 }
 
+class FakeDatabaseHelper extends DatabaseHelper {
+  final Map<String, FavoriteBreed> _rows = {};
+
+  @override
+  Future<List<FavoriteBreed>> getAllFavorites() async =>
+      _rows.values.toList();
+
+  @override
+  Future<void> insertFavorite(
+    Breed breed, {
+    String note = '',
+    DateTime? savedAt,
+  }) async {
+    _rows[breed.id] = FavoriteBreed(
+      breed: breed,
+      note: note,
+      savedAt: savedAt ?? DateTime.now(),
+    );
+  }
+
+  @override
+  Future<void> updateFavoriteNote(String breedId, String note) async {
+    final existing = _rows[breedId];
+    if (existing == null) return;
+    _rows[breedId] = FavoriteBreed(
+      breed: existing.breed,
+      note: note,
+      savedAt: existing.savedAt,
+    );
+  }
+
+  @override
+  Future<void> deleteFavorite(String breedId) async {
+    _rows.remove(breedId);
+  }
+}
+
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('Halaman login PawPedia 1009 tampil dan bisa validasi form', (
     WidgetTester tester,
   ) async {
     final fakeApi = FakeDogApiService();
-    await tester.pumpWidget(PawPediaApp(apiService: fakeApi));
+    final fakeDb = FakeDatabaseHelper();
+    await tester.pumpWidget(
+      PawPediaApp(apiService: fakeApi, dbHelper: fakeDb),
+    );
 
     expect(find.text('PawPedia 1009'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
@@ -71,51 +118,67 @@ void main() {
     expect(find.text('Kata sandi wajib diisi'), findsOneWidget);
   });
 
-  testWidgets('Navigasi dari login ke daftar ras API (fake) dan detail berhasil', (
-    WidgetTester tester,
-  ) async {
-    final fakeApi = FakeDogApiService();
-    await tester.pumpWidget(PawPediaApp(apiService: fakeApi));
+  testWidgets(
+    'Navigasi dari login ke daftar ras, simpan favorit, dan detail berhasil',
+    (WidgetTester tester) async {
+      final fakeApi = FakeDogApiService();
+      final fakeDb = FakeDatabaseHelper();
+      await tester.pumpWidget(
+        PawPediaApp(apiService: fakeApi, dbHelper: fakeDb),
+      );
 
-    await tester.enterText(
-      find.byType(TextFormField).at(0),
-      'balqis@example.com',
-    );
-    await tester.enterText(find.byType(TextFormField).at(1), '123456');
-    await tester.tap(find.text('Masuk'));
-    await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'balqis@example.com',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), '123456');
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Affenpinscher'), findsOneWidget);
+      expect(find.text('Affenpinscher'), findsOneWidget);
 
-    await tester.tap(find.text('Affenpinscher'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Affenpinscher'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Tentang Ras'), findsOneWidget);
-    expect(find.text('Germany'), findsOneWidget);
-  });
+      expect(find.text('Tentang Ras'), findsOneWidget);
+      expect(find.text('Germany'), findsOneWidget);
 
-  testWidgets('State error tampil saat gagal muat API dan tombol Coba Lagi bekerja', (
-    WidgetTester tester,
-  ) async {
-    final fakeApi = FakeDogApiService(shouldFail: true);
-    await tester.pumpWidget(PawPediaApp(apiService: fakeApi));
+      // Simpan ras ke favorit dan pastikan muncul di tab Favorit
+      await tester.tap(find.byTooltip('Simpan ke favorit'));
+      await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byType(TextFormField).at(0),
-      'balqis@example.com',
-    );
-    await tester.enterText(find.byType(TextFormField).at(1), '123456');
-    await tester.tap(find.text('Masuk'));
-    await tester.pumpAndSettle();
+      final saved = await fakeDb.getAllFavorites();
+      expect(saved.length, 1);
+      expect(saved.first.breed.name, 'Affenpinscher');
+    },
+  );
 
-    expect(find.text('Gagal Memuat Data'), findsOneWidget);
-    expect(find.text('Coba Lagi'), findsOneWidget);
+  testWidgets(
+    'State error tampil saat gagal muat API dan tombol Coba Lagi bekerja',
+    (WidgetTester tester) async {
+      final fakeApi = FakeDogApiService(shouldFail: true);
+      final fakeDb = FakeDatabaseHelper();
+      await tester.pumpWidget(
+        PawPediaApp(apiService: fakeApi, dbHelper: fakeDb),
+      );
 
-    // Pulihkan fake API lalu tekan Coba Lagi
-    fakeApi.shouldFail = false;
-    await tester.tap(find.text('Coba Lagi'));
-    await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'balqis@example.com',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), '123456');
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Affenpinscher'), findsOneWidget);
-  });
+      expect(find.text('Gagal Memuat Data'), findsOneWidget);
+      expect(find.text('Coba Lagi'), findsOneWidget);
+
+      // Pulihkan fake API lalu tekan Coba Lagi
+      fakeApi.shouldFail = false;
+      await tester.tap(find.text('Coba Lagi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Affenpinscher'), findsOneWidget);
+    },
+  );
 }

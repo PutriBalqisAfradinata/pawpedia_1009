@@ -41,8 +41,39 @@ class FavoritesPage extends StatelessWidget {
     controller.dispose();
 
     if (result != null && context.mounted) {
-      context.read<FavoriteProvider>().updateNote(breed.id, result);
+      await context.read<FavoriteProvider>().updateNote(breed.id, result);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Catatan pribadi diperbarui')),
+          );
+      }
     }
+  }
+
+  Future<void> _removeWithUndo(
+    BuildContext context,
+    Breed breed,
+    String previousNote,
+  ) async {
+    final provider = context.read<FavoriteProvider>();
+    await provider.removeFavorite(breed.id);
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${breed.name} dihapus dari favorit'),
+          action: SnackBarAction(
+            label: 'Urungkan',
+            onPressed: () {
+              provider.addFavorite(breed, note: previousNote);
+            },
+          ),
+        ),
+      );
   }
 
   @override
@@ -54,12 +85,14 @@ class FavoritesPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ras Favorit')),
-      body: favorites.isEmpty
+      body: favoriteProvider.isLoading && favorites.isEmpty
+          ? const LoadingStateView(message: 'Memuat ras favorit tersimpan...')
+          : favorites.isEmpty
           ? const EmptyStateView(
               icon: Icons.favorite_outline_rounded,
               title: 'Belum Ada Ras Favorit',
               subtitle:
-                  'Ketuk ikon hati pada ras anjing yang kamu sukai untuk menyimpannya di sini.',
+                  'Ketuk ikon hati pada ras anjing yang kamu sukai untuk menyimpannya secara lokal.',
             )
           : ListView.builder(
               padding: const EdgeInsets.all(16),
@@ -125,11 +158,8 @@ class FavoritesPage extends StatelessWidget {
                             Icons.delete_outline_rounded,
                             color: colorScheme.error,
                           ),
-                          onPressed: () {
-                            context.read<FavoriteProvider>().removeFavorite(
-                              breed.id,
-                            );
-                          },
+                          onPressed: () =>
+                              _removeWithUndo(context, breed, note),
                         ),
                       ],
                     ),

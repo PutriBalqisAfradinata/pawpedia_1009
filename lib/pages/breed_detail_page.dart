@@ -45,7 +45,17 @@ class _BreedDetailPageState extends State<BreedDetailPage> {
     controller.dispose();
 
     if (result != null && context.mounted) {
-      context.read<FavoriteProvider>().updateNote(widget.breed.id, result);
+      await context.read<FavoriteProvider>().updateNote(
+        widget.breed.id,
+        result,
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Catatan pribadi tersimpan')),
+          );
+      }
     }
   }
 
@@ -74,8 +84,22 @@ class _BreedDetailPageState extends State<BreedDetailPage> {
                   : Icons.favorite_border_rounded,
               color: isFavorite ? colorScheme.primary : null,
             ),
-            onPressed: () {
-              context.read<FavoriteProvider>().toggleFavorite(breed);
+            onPressed: () async {
+              final added = await context
+                  .read<FavoriteProvider>()
+                  .toggleFavorite(breed);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      added
+                          ? '${breed.name} disimpan ke favorit'
+                          : '${breed.name} dihapus dari favorit',
+                    ),
+                  ),
+                );
             },
           ),
         ],

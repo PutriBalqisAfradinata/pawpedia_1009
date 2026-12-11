@@ -9,27 +9,41 @@ import 'pages/register_page.dart';
 import 'providers/breed_provider.dart';
 import 'providers/favorite_provider.dart';
 import 'providers/settings_provider.dart';
+import 'services/db_helper.dart';
 import 'services/dog_api_service.dart';
+import 'services/prefs_service.dart';
 import 'theme/app_theme.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const PawPediaApp());
 }
 
 class PawPediaApp extends StatelessWidget {
-  const PawPediaApp({super.key, this.apiService});
+  const PawPediaApp({
+    super.key,
+    this.apiService,
+    this.prefsService,
+    this.dbHelper,
+  });
 
   final DogApiService? apiService;
+  final PrefsService? prefsService;
+  final DatabaseHelper? dbHelper;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider(
+          create: (_) => SettingsProvider(prefsService: prefsService),
+        ),
         ChangeNotifierProvider(
           create: (_) => BreedProvider(apiService: apiService),
         ),
-        ChangeNotifierProvider(create: (_) => FavoriteProvider()),
+        ChangeNotifierProvider(
+          create: (_) => FavoriteProvider(dbHelper: dbHelper),
+        ),
       ],
       child: const _PawPediaMaterialApp(),
     );
