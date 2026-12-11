@@ -181,4 +181,61 @@ void main() {
       expect(find.text('Affenpinscher'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Long press menampilkan preview cepat dan swipe-to-delete menghapus favorit',
+    (WidgetTester tester) async {
+      final fakeApi = FakeDogApiService();
+      final fakeDb = FakeDatabaseHelper();
+      await tester.pumpWidget(
+        PawPediaApp(apiService: fakeApi, dbHelper: fakeDb),
+      );
+
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'balqis@example.com',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), '123456');
+      await tester.tap(find.text('Masuk'));
+      await tester.pumpAndSettle();
+
+      // Long press pada kartu ras membuka bottom sheet preview
+      await tester.longPress(find.text('Affenpinscher'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lihat Detail Lengkap'), findsOneWidget);
+
+      // Tutup bottom sheet lalu simpan Affenpinscher ke favorit
+      Navigator.of(tester.element(find.text('Lihat Detail Lengkap'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Simpan ke favorit').first);
+      await tester.pumpAndSettle();
+      expect((await fakeDb.getAllFavorites()).length, 1);
+
+      // Pindah ke tab Favorit, cek Hero ke Detail tidak bentrok tag
+      await tester.tap(find.text('Favorit'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Affenpinscher').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Tentang Ras'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Swipe-to-delete (geser ke kiri) menghapus item dari favorit
+      await tester.drag(
+        find.byKey(
+          const ValueKey<String>(
+            'fav-036feed0-da8a-42c9-ab9a-57449b530b13',
+          ),
+        ),
+        const Offset(-500, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect((await fakeDb.getAllFavorites()), isEmpty);
+      expect(find.text('Belum Ada Ras Favorit'), findsOneWidget);
+    },
+  );
 }

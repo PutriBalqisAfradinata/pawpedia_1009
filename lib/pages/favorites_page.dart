@@ -101,67 +101,107 @@ class FavoritesPage extends StatelessWidget {
                 final breed = favorites[index];
                 final note = favoriteProvider.getNote(breed.id);
 
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    leading: BreedNetworkImage(
-                      imageUrl: breed.primaryImageUrl,
-                      width: 56,
-                      height: 56,
-                      borderRadius: BorderRadius.circular(12),
-                      placeholderIconSize: 26,
-                      semanticLabel: 'Foto ${breed.name}',
-                    ),
-                    title: Text(
-                      breed.name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Dismissible(
+                    key: ValueKey<String>('fav-${breed.id}'),
+                    direction: DismissDirection.endToStart,
+                    onDismissed: (_) => _removeWithUndo(context, breed, note),
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(breed.originCountry),
-                        if (note.isNotEmpty) ...[
-                          const SizedBox(height: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Icon(
+                            Icons.delete_sweep_rounded,
+                            color: colorScheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 6),
                           Text(
-                            'Catatan: $note',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.primary,
+                            'Hapus',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colorScheme.onErrorContainer,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                    onTap: () {
-                      Navigator.pushNamed(context, '/detail', arguments: breed);
-                    },
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Edit catatan',
-                          icon: const Icon(Icons.edit_note_rounded),
-                          onPressed: () =>
-                              _showEditNoteDialog(context, breed, note),
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
                         ),
-                        IconButton(
-                          tooltip: 'Hapus favorit',
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            color: colorScheme.error,
+                        leading: Hero(
+                          tag: 'breed-image-${breed.id}',
+                          child: BreedNetworkImage(
+                            imageUrl: breed.primaryImageUrl,
+                            width: 56,
+                            height: 56,
+                            borderRadius: BorderRadius.circular(12),
+                            placeholderIconSize: 26,
+                            semanticLabel: 'Foto ${breed.name}',
                           ),
-                          onPressed: () =>
-                              _removeWithUndo(context, breed, note),
                         ),
-                      ],
+                        title: Text(
+                          breed.name,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(breed.originCountry),
+                            if (note.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Catatan: $note',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.primary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        onTap: () {
+                          Navigator.pushNamed(
+                            context,
+                            '/detail',
+                            arguments: breed,
+                          );
+                        },
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Edit catatan',
+                              icon: const Icon(Icons.edit_note_rounded),
+                              onPressed: () =>
+                                  _showEditNoteDialog(context, breed, note),
+                            ),
+                            IconButton(
+                              tooltip: 'Hapus favorit',
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                color: colorScheme.error,
+                              ),
+                              onPressed: () =>
+                                  _removeWithUndo(context, breed, note),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 );
