@@ -1,6 +1,8 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'firebase_options.dart';
 import 'models/breed.dart';
 import 'pages/breed_detail_page.dart';
 import 'pages/login_page.dart';
@@ -9,24 +11,31 @@ import 'pages/register_page.dart';
 import 'providers/breed_provider.dart';
 import 'providers/favorite_provider.dart';
 import 'providers/settings_provider.dart';
+import 'services/auth_service.dart';
 import 'services/db_helper.dart';
 import 'services/dog_api_service.dart';
 import 'services/prefs_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/state_views.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const PawPediaApp());
 }
 
 class PawPediaApp extends StatelessWidget {
   const PawPediaApp({
     super.key,
+    this.authService,
     this.apiService,
     this.prefsService,
     this.dbHelper,
   });
 
+  final AuthService? authService;
   final DogApiService? apiService;
   final PrefsService? prefsService;
   final DatabaseHelper? dbHelper;
@@ -35,6 +44,9 @@ class PawPediaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        Provider<AuthService>(
+          create: (_) => authService ?? AuthService(),
+        ),
         ChangeNotifierProvider(
           create: (_) => SettingsProvider(prefsService: prefsService),
         ),
@@ -63,11 +75,9 @@ class _PawPediaMaterialApp extends StatelessWidget {
       theme: AppTheme.lightTheme(),
       darkTheme: AppTheme.darkTheme(),
       themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
-      initialRoute: '/login',
+      home: const AuthGate(),
       routes: {
-        '/login': (_) => const LoginPage(),
         '/register': (_) => const RegisterPage(),
-        '/main': (_) => const MainShellPage(),
       },
       onGenerateRoute: (settings) {
         if (settings.name == '/detail' && settings.arguments is Breed) {
@@ -78,6 +88,34 @@ class _PawPediaMaterialApp extends StatelessWidget {
           );
         }
         return null;
+      },
+    );
+  }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final authService = context.read<AuthService>();
+
+    return StreamBuilder<AuthUser?>(
+      stream: authService.authStateChanges,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData &&
+            authService.currentUser == null) {
+          return const Scaffold(
+            body: LoadingStateView(message: 'Memeriksa sesi akun...'),
+          );
+        }
+
+        final user = snapshot.data;
+        if (user != null) {
+          return const MainShellPage();
+        }
+        return const LoginPage();
       },
     );
   }

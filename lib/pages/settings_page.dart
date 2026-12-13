@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/favorite_provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/auth_service.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -29,7 +30,15 @@ class SettingsPage extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+      try {
+        await context.read<AuthService>().signOut();
+      } on AuthException catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(e.message)));
+        }
+      }
     }
   }
 
@@ -39,6 +48,11 @@ class SettingsPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final settings = context.watch<SettingsProvider>();
     final favoriteCount = context.watch<FavoriteProvider>().count;
+    final currentUser = context.read<AuthService>().currentUser;
+    final displayEmail = currentUser?.email ?? 'Pengguna PawPedia';
+    final initial = displayEmail.isNotEmpty
+        ? displayEmail.trim()[0].toUpperCase()
+        : 'P';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan & Profil')),
@@ -53,10 +67,12 @@ class SettingsPage extends StatelessWidget {
                   CircleAvatar(
                     radius: 28,
                     backgroundColor: colorScheme.primaryContainer,
-                    child: Icon(
-                      Icons.person_rounded,
-                      size: 30,
-                      color: colorScheme.onPrimaryContainer,
+                    child: Text(
+                      initial,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -65,7 +81,9 @@ class SettingsPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Pengguna PawPedia',
+                          displayEmail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
