@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "153583567108",
+    "project_id": "pawpedia-1009",
+    "storage_bucket": "pawpedia-1009.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:153583567108:android:c7ba3d4e8f6959216cd051",
+        "android_client_info": {
+          "package_name": "dev.appmob.balqis.pawpedia_1009"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDszx0KExsvr0IIviM7OjzjG-auuVpHTS8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
