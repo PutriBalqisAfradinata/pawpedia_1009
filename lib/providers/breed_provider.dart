@@ -27,6 +27,8 @@ class BreedProvider extends ChangeNotifier {
 
   BreedLoadStatus _status = BreedLoadStatus.initial;
   String? _errorMessage;
+  String? _loadMoreError;
+  bool _isLoadingMore = false;
   int? _nextPage = 1;
   int _totalRecords = 0;
 
@@ -40,6 +42,8 @@ class BreedProvider extends ChangeNotifier {
 
   BreedLoadStatus get status => _status;
   String? get errorMessage => _errorMessage;
+  String? get loadMoreError => _loadMoreError;
+  bool get isLoadingMore => _isLoadingMore;
   bool get hasMorePages => _nextPage != null;
   int get totalRecords => _totalRecords;
 
@@ -72,27 +76,34 @@ class BreedProvider extends ChangeNotifier {
     }).toList();
   }
 
+  Map<String, String> get _groupMap => {for (final g in _groups) g.id: g.name};
+
   Future<void> loadInitialData() async {
     _status = BreedLoadStatus.loading;
     _errorMessage = null;
+    _loadMoreError = null;
+    _isLoadingMore = false;
     notifyListeners();
 
     try {
-      if (_groups.isEmpty) {
-        try {
-          final fetchedGroups = await _apiService.fetchGroups();
+      try {
+        final fetchedGroups = await _apiService.fetchGroups();
+        if (fetchedGroups.isNotEmpty) {
           _groups
             ..clear()
             ..addAll(fetchedGroups);
-        } on DogApiException {
-          // Kelompok bersifat pendukung; tetap lanjut memuat daftar ras utama.
         }
+      } on DogApiException {
+        // Jika request /groups sempat timeout di awal, pakai daftar fallback resmi.
       }
 
-      final groupMap = {for (final g in _groups) g.id: g.name};
+      if (_groups.isEmpty) {
+        _groups.addAll(DogGroup.defaultGroups);
+      }
+
       final pageResult = await _apiService.fetchBreeds(
         page: 1,
-        groupNamesById: groupMap,
+        groupNamesById: _groupMap,
       );
 
       _breeds
@@ -105,8 +116,11 @@ class BreedProvider extends ChangeNotifier {
           : BreedLoadStatus.loaded;
       notifyListeners();
 
-      // Muat fakta unik secara terpisah agar tidak menghambat tampilan utama.
       unawaitedFactLoad();
+
+      if (hasActiveFilters && hasMorePages) {
+        _loadAllRemainingForFilter();
+      }
     } on DogApiException catch (e) {
       _errorMessage = e.message;
       _status = BreedLoadStatus.error;
@@ -114,6 +128,82 @@ class BreedProvider extends ChangeNotifier {
     } catch (_) {
       _errorMessage = 'Terjadi kesalahan saat memuat data ras anjing.';
       _status = BreedLoadStatus.error;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadMoreBreeds() async {
+    if (_isLoadingMore ||
+        _nextPage == null ||
+        _status != BreedLoadStatus.loaded) {
+      return;
+    }
+
+    _isLoadingMore = true;
+    _loadMoreError = null;
+    notifyListeners();
+
+    try {
+      final pageResult = await _apiService.fetchBreeds(
+        page: _nextPage!,
+        groupNamesById: _groupMap,
+      );
+
+      final existingIds = {for (final b in _breeds) b.id};
+      for (final breed in pageResult.breeds) {
+        if (!existingIds.contains(breed.id)) {
+          _breeds.add(breed);
+          existingIds.add(breed.id);
+        }
+      }
+      _nextPage = pageResult.nextPage;
+      _totalRecords = pageResult.totalRecords;
+    } on DogApiException catch (e) {
+      _loadMoreError = e.message;
+    } catch (_) {
+      _loadMoreError = 'Gagal memuat halaman berikutnya.';
+    } finally {
+      _isLoadingMore = false;
+      notifyListeners();
+    }
+  }
+
+  /// Memuat seluruh katalog ras sekaligus di belakang layar saat filter kelompok
+  /// atau pencarian diaktifkan agar tidak ada kelompok yang tampak kosong karena
+  /// baru memuat halaman 1.
+  Future<void> _loadAllRemainingForFilter() async {
+    if (_isLoadingMore ||
+        _nextPage == null ||
+        _status != BreedLoadStatus.loaded) {
+      return;
+    }
+
+    _isLoadingMore = true;
+    _loadMoreError = null;
+    notifyListeners();
+
+    try {
+      final fullResult = await _apiService.fetchBreeds(
+        page: 1,
+        pageSize: 300,
+        groupNamesById: _groupMap,
+      );
+
+      if (fullResult.breeds.isNotEmpty) {
+        final existingIds = {for (final b in _breeds) b.id};
+        for (final breed in fullResult.breeds) {
+          if (!existingIds.contains(breed.id)) {
+            _breeds.add(breed);
+            existingIds.add(breed.id);
+          }
+        }
+        _nextPage = fullResult.nextPage;
+        _totalRecords = fullResult.totalRecords;
+      }
+    } catch (_) {
+      // Abaikan jika gagal; pengguna masih bisa memuat halaman berikutnya secara manual.
+    } finally {
+      _isLoadingMore = false;
       notifyListeners();
     }
   }
@@ -136,20 +226,30 @@ class BreedProvider extends ChangeNotifier {
   }
 
   void setSearchQuery(String value) {
+    if (_searchQuery == value) return;
     _searchQuery = value;
     notifyListeners();
+    if (_searchQuery.trim().isNotEmpty && hasMorePages) {
+      _loadAllRemainingForFilter();
+    }
   }
 
   void setSelectedGroupId(String? groupId) {
     if (_selectedGroupId == groupId) return;
     _selectedGroupId = groupId;
     notifyListeners();
+    if (_selectedGroupId != null && hasMorePages) {
+      _loadAllRemainingForFilter();
+    }
   }
 
   void setHypoallergenicOnly(bool value) {
     if (_hypoallergenicOnly == value) return;
     _hypoallergenicOnly = value;
     notifyListeners();
+    if (_hypoallergenicOnly && hasMorePages) {
+      _loadAllRemainingForFilter();
+    }
   }
 
   void clearFilters() {

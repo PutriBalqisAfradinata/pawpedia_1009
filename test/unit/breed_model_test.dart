@@ -8,13 +8,19 @@ import 'package:pawpedia_1009/models/favorite_breed.dart';
 import 'package:pawpedia_1009/providers/breed_provider.dart';
 import 'package:pawpedia_1009/providers/favorite_provider.dart';
 import 'package:pawpedia_1009/providers/settings_provider.dart';
+import 'package:pawpedia_1009/services/auth_service.dart';
 import 'package:pawpedia_1009/services/db_helper.dart';
 import 'package:pawpedia_1009/services/dog_api_service.dart';
 
 class _StubDogApiService extends DogApiService {
-  _StubDogApiService({this.breeds = sampleBreeds, this.throwError = false});
+  _StubDogApiService({
+    this.breeds = sampleBreeds,
+    this.secondPageBreeds = const [],
+    this.throwError = false,
+  });
 
   final List<Breed> breeds;
+  final List<Breed> secondPageBreeds;
   final bool throwError;
 
   @override
@@ -32,11 +38,19 @@ class _StubDogApiService extends DogApiService {
     if (throwError) {
       throw const DogApiException('Koneksi gagal');
     }
+    if (page == 2) {
+      return BreedsPageResult(
+        breeds: secondPageBreeds,
+        currentPage: 2,
+        nextPage: null,
+        totalRecords: breeds.length + secondPageBreeds.length,
+      );
+    }
     return BreedsPageResult(
       breeds: breeds,
       currentPage: 1,
-      nextPage: null,
-      totalRecords: breeds.length,
+      nextPage: secondPageBreeds.isNotEmpty ? 2 : null,
+      totalRecords: breeds.length + secondPageBreeds.length,
     );
   }
 }
@@ -250,6 +264,52 @@ void main() {
 
       expect(provider.status, BreedLoadStatus.error);
       expect(provider.errorMessage, 'Koneksi gagal');
+    });
+
+    test('loadMoreBreeds menambahkan data halaman berikutnya tanpa duplikat', () async {
+      const extraBreed = Breed(
+        id: 'extra-beagle',
+        name: 'Beagle',
+        description: 'Friendly hound.',
+        hypoallergenic: false,
+      );
+      final provider = BreedProvider(
+        apiService: _StubDogApiService(
+          breeds: [sampleBreeds.first],
+          secondPageBreeds: [extraBreed],
+        ),
+        autoLoad: false,
+      );
+
+      await provider.loadInitialData();
+      expect(provider.breeds.length, 1);
+      expect(provider.hasMorePages, isTrue);
+
+      await provider.loadMoreBreeds();
+      expect(provider.breeds.length, 2);
+      expect(provider.breeds.last.name, 'Beagle');
+      expect(provider.hasMorePages, isFalse);
+    });
+  });
+
+  group('AuthService pemetaan pesan error Firebase', () {
+    test('mapFirebaseErrorCode menerjemahkan kode error ke Bahasa Indonesia', () {
+      expect(
+        AuthService.mapFirebaseErrorCode('invalid-credential'),
+        contains('Email atau kata sandi salah'),
+      );
+      expect(
+        AuthService.mapFirebaseErrorCode('email-already-in-use'),
+        contains('sudah terdaftar'),
+      );
+      expect(
+        AuthService.mapFirebaseErrorCode('weak-password'),
+        contains('terlalu lemah'),
+      );
+      expect(
+        AuthService.mapFirebaseErrorCode('network-request-failed'),
+        contains('koneksi internet'),
+      );
     });
   });
 }

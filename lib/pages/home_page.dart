@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,17 +14,52 @@ import '../widgets/state_views.dart';
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
+  static const Duration searchDebounceDuration = Duration(milliseconds: 350);
+
+  static int gridColumnCountForWidth(double width) {
+    if (width >= 960) return 4;
+    if (width >= 640) return 3;
+    return 2;
+  }
+
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    setState(() {});
+    _searchDebounce = Timer(HomePage.searchDebounceDuration, () {
+      if (!mounted) return;
+      context.read<BreedProvider>().setSearchQuery(value);
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {});
+    context.read<BreedProvider>().setSearchQuery('');
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.maxScrollExtent <= 0) return false;
+    if (notification.metrics.pixels >=
+        notification.metrics.maxScrollExtent - 220) {
+      context.read<BreedProvider>().loadMoreBreeds();
+    }
+    return false;
   }
 
   void _openBreedDetail(BuildContext context, Breed breed) {
@@ -191,112 +228,193 @@ class _HomePageState extends State<HomePage> {
         final breeds = breedProvider.filteredBreeds;
         return Column(
           children: [
-            _buildHeaderControls(context, breedProvider),
+            _buildHeaderControls(context, breedProvider, breeds.length),
             Expanded(
               child: breeds.isEmpty
                   ? EmptyStateView(
                       title: 'Ras Anjing Tidak Ditemukan',
-                      subtitle:
-                          'Coba kata kunci lain atau ubah filter kelompok ras.',
-                      actionLabel: 'Reset Filter',
+                      subtitle: breedProvider.hasMorePages
+                          ? 'Belum ada di halaman yang sudah dimuat. Kamu bisa memuat halaman berikutnya atau mereset filter.'
+                          : 'Coba kata kunci lain atau ubah filter kelompok ras.',
+                      actionLabel: breedProvider.hasMorePages
+                          ? 'Muat Halaman Berikutnya'
+                          : 'Reset Filter',
                       onAction: () {
-                        _searchController.clear();
-                        context.read<BreedProvider>().clearFilters();
+                        if (breedProvider.hasMorePages) {
+                          context.read<BreedProvider>().loadMoreBreeds();
+                        } else {
+                          _searchDebounce?.cancel();
+                          _searchController.clear();
+                          setState(() {});
+                          context.read<BreedProvider>().clearFilters();
+                        }
                       },
                     )
-                  : RefreshIndicator(
-                      onRefresh: () =>
-                          context.read<BreedProvider>().loadInitialData(),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 260),
-                        child: isGridView
-                            ? GridView.builder(
-                                key: const ValueKey<String>('breeds-grid'),
-                                physics:
-                                    const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  4,
-                                  16,
-                                  24,
-                                ),
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 2,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      childAspectRatio: 0.76,
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final gridColumns = HomePage.gridColumnCountForWidth(
+                          constraints.maxWidth,
+                        );
+                        final useTwoColumnList =
+                            !isGridView && constraints.maxWidth >= 720;
+
+                        return NotificationListener<ScrollNotification>(
+                          onNotification: _handleScrollNotification,
+                          child: RefreshIndicator(
+                            onRefresh: () =>
+                                context.read<BreedProvider>().loadInitialData(),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 260),
+                              child: isGridView
+                                  ? _buildGridContent(
+                                      context,
+                                      breeds: breeds,
+                                      columns: gridColumns,
+                                      breedProvider: breedProvider,
+                                      favoriteProvider: favoriteProvider,
+                                    )
+                                  : useTwoColumnList
+                                  ? _buildWideListGrid(
+                                      context,
+                                      breeds: breeds,
+                                      breedProvider: breedProvider,
+                                      favoriteProvider: favoriteProvider,
+                                    )
+                                  : _buildSingleColumnList(
+                                      context,
+                                      breeds: breeds,
+                                      breedProvider: breedProvider,
+                                      favoriteProvider: favoriteProvider,
                                     ),
-                                itemCount: breeds.length,
-                                itemBuilder: (context, index) {
-                                  final breed = breeds[index];
-                                  final isFav = favoriteProvider.isFavorite(
-                                    breed.id,
-                                  );
-                                  return _BreedGridCard(
-                                    breed: breed,
-                                    isFavorite: isFav,
-                                    onTap: () =>
-                                        _openBreedDetail(context, breed),
-                                    onLongPress: () =>
-                                        _showQuickPreview(context, breed),
-                                    onToggleFavorite: () {
-                                      context
-                                          .read<FavoriteProvider>()
-                                          .toggleFavorite(breed);
-                                    },
-                                  );
-                                },
-                              )
-                            : ListView.builder(
-                                key: const ValueKey<String>('breeds-list'),
-                                physics:
-                                    const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  4,
-                                  16,
-                                  24,
-                                ),
-                                itemCount: breeds.length,
-                                itemBuilder: (context, index) {
-                                  final breed = breeds[index];
-                                  final isFav = favoriteProvider.isFavorite(
-                                    breed.id,
-                                  );
-                                  return _BreedListCard(
-                                    breed: breed,
-                                    isFavorite: isFav,
-                                    onTap: () =>
-                                        _openBreedDetail(context, breed),
-                                    onLongPress: () =>
-                                        _showQuickPreview(context, breed),
-                                    onToggleFavorite: () {
-                                      context
-                                          .read<FavoriteProvider>()
-                                          .toggleFavorite(breed);
-                                    },
-                                  );
-                                },
-                              ),
-                      ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
             ),
+            if (breedProvider.isLoadingMore ||
+                breedProvider.loadMoreError != null)
+              _PaginationFooterBar(
+                isLoadingMore: breedProvider.isLoadingMore,
+                errorMessage: breedProvider.loadMoreError,
+                onRetry: () {
+                  context.read<BreedProvider>().loadMoreBreeds();
+                },
+              ),
           ],
         );
     }
   }
 
+  Widget _buildGridContent(
+    BuildContext context, {
+    required List<Breed> breeds,
+    required int columns,
+    required BreedProvider breedProvider,
+    required FavoriteProvider favoriteProvider,
+  }) {
+    return GridView.builder(
+      key: ValueKey<String>('breeds-grid-$columns'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.78,
+      ),
+      itemCount: breeds.length,
+      itemBuilder: (context, index) {
+        final breed = breeds[index];
+        final isFav = favoriteProvider.isFavorite(breed.id);
+        return _BreedGridCard(
+          breed: breed,
+          isFavorite: isFav,
+          onTap: () => _openBreedDetail(context, breed),
+          onLongPress: () => _showQuickPreview(context, breed),
+          onToggleFavorite: () {
+            context.read<FavoriteProvider>().toggleFavorite(breed);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildWideListGrid(
+    BuildContext context, {
+    required List<Breed> breeds,
+    required BreedProvider breedProvider,
+    required FavoriteProvider favoriteProvider,
+  }) {
+    return GridView.builder(
+      key: const ValueKey<String>('breeds-wide-list'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 138,
+      ),
+      itemCount: breeds.length,
+      itemBuilder: (context, index) {
+        final breed = breeds[index];
+        final isFav = favoriteProvider.isFavorite(breed.id);
+        return _BreedListCard(
+          breed: breed,
+          isFavorite: isFav,
+          compactMargin: true,
+          onTap: () => _openBreedDetail(context, breed),
+          onLongPress: () => _showQuickPreview(context, breed),
+          onToggleFavorite: () {
+            context.read<FavoriteProvider>().toggleFavorite(breed);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSingleColumnList(
+    BuildContext context, {
+    required List<Breed> breeds,
+    required BreedProvider breedProvider,
+    required FavoriteProvider favoriteProvider,
+  }) {
+    return ListView.builder(
+      key: const ValueKey<String>('breeds-list'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      itemCount: breeds.length,
+      itemBuilder: (context, index) {
+        final breed = breeds[index];
+        final isFav = favoriteProvider.isFavorite(breed.id);
+        return _BreedListCard(
+          breed: breed,
+          isFavorite: isFav,
+          onTap: () => _openBreedDetail(context, breed),
+          onLongPress: () => _showQuickPreview(context, breed),
+          onToggleFavorite: () {
+            context.read<FavoriteProvider>().toggleFavorite(breed);
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildHeaderControls(
     BuildContext context,
     BreedProvider breedProvider,
+    int displayedCount,
   ) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final fact = breedProvider.dailyFact;
+    final hasSearchText =
+        _searchController.text.isNotEmpty ||
+        breedProvider.searchQuery.isNotEmpty;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -347,20 +465,15 @@ class _HomePageState extends State<HomePage> {
             ),
           TextField(
             controller: _searchController,
-            onChanged: (value) {
-              context.read<BreedProvider>().setSearchQuery(value);
-            },
+            onChanged: _onSearchChanged,
             decoration: InputDecoration(
               hintText: 'Cari ras anjing atau negara asal...',
               prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: breedProvider.searchQuery.isNotEmpty
+              suffixIcon: hasSearchText
                   ? IconButton(
                       tooltip: 'Hapus pencarian',
                       icon: const Icon(Icons.close_rounded),
-                      onPressed: () {
-                        _searchController.clear();
-                        context.read<BreedProvider>().setSearchQuery('');
-                      },
+                      onPressed: _clearSearch,
                     )
                   : null,
             ),
@@ -404,8 +517,86 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Menampilkan $displayedCount dari ${breedProvider.totalRecords} ras',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (breedProvider.hasMorePages && !breedProvider.isLoadingMore)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: () {
+                    context.read<BreedProvider>().loadMoreBreeds();
+                  },
+                  child: const Text('Muat lagi'),
+                ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _PaginationFooterBar extends StatelessWidget {
+  const _PaginationFooterBar({
+    required this.isLoadingMore,
+    required this.errorMessage,
+    required this.onRetry,
+  });
+
+  final bool isLoadingMore;
+  final String? errorMessage;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      color: colorScheme.surfaceContainerLow,
+      child: isLoadingMore
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Memuat ras berikutnya...',
+                  style: theme.textTheme.labelMedium,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    errorMessage ?? 'Gagal memuat halaman berikutnya.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.error,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onRetry,
+                  child: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -417,6 +608,7 @@ class _BreedListCard extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     required this.onToggleFavorite,
+    this.compactMargin = false,
   });
 
   final Breed breed;
@@ -424,6 +616,7 @@ class _BreedListCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback onToggleFavorite;
+  final bool compactMargin;
 
   @override
   Widget build(BuildContext context) {
@@ -431,7 +624,7 @@ class _BreedListCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: compactMargin ? EdgeInsets.zero : const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -455,9 +648,12 @@ class _BreedListCard extends StatelessWidget {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       breed.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -480,12 +676,16 @@ class _BreedListCard extends StatelessWidget {
                           Chip(
                             label: const Text('Hypoallergenic'),
                             visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
                             padding: EdgeInsets.zero,
                             labelStyle: theme.textTheme.labelSmall,
                           ),
                         Chip(
                           label: Text(breed.lifeSpanLabel),
                           visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                           padding: EdgeInsets.zero,
                           labelStyle: theme.textTheme.labelSmall,
                         ),

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -125,20 +124,20 @@ class DogApiService {
       return decoded;
     } on DogApiException {
       rethrow;
-    } on SocketException {
-      throw const DogApiException(
-        'Tidak ada koneksi internet. Periksa jaringan kamu lalu coba lagi.',
-      );
     } on TimeoutException {
       throw const DogApiException(
         'Koneksi terlalu lama (timeout). Silakan coba lagi.',
       );
     } on http.ClientException {
       throw const DogApiException(
-        'Gagal terhubung ke server. Periksa koneksi internet kamu.',
+        'Tidak ada koneksi internet atau server tidak dapat dijangkau.',
       );
     } on FormatException {
       throw const DogApiException('Data dari server tidak dapat dibaca.');
+    } catch (_) {
+      throw const DogApiException(
+        'Tidak ada koneksi internet. Periksa jaringan kamu lalu coba lagi.',
+      );
     }
   }
 }
