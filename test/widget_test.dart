@@ -117,19 +117,23 @@ class FakeDogApiService extends DogApiService {
 }
 
 class FakeDatabaseHelper extends DatabaseHelper {
-  final Map<String, FavoriteBreed> _rows = {};
+  final Map<String, Map<String, FavoriteBreed>> _rowsByUser = {};
+
+  Map<String, FavoriteBreed> _bucket(String userId) =>
+      _rowsByUser.putIfAbsent(userId, () => {});
 
   @override
-  Future<List<FavoriteBreed>> getAllFavorites() async =>
-      _rows.values.toList();
+  Future<List<FavoriteBreed>> getAllFavorites({String userId = ''}) async =>
+      _bucket(userId).values.toList();
 
   @override
   Future<void> insertFavorite(
     Breed breed, {
+    String userId = '',
     String note = '',
     DateTime? savedAt,
   }) async {
-    _rows[breed.id] = FavoriteBreed(
+    _bucket(userId)[breed.id] = FavoriteBreed(
       breed: breed,
       note: note,
       savedAt: savedAt ?? DateTime.now(),
@@ -137,10 +141,14 @@ class FakeDatabaseHelper extends DatabaseHelper {
   }
 
   @override
-  Future<void> updateFavoriteNote(String breedId, String note) async {
-    final existing = _rows[breedId];
+  Future<void> updateFavoriteNote(
+    String breedId,
+    String note, {
+    String userId = '',
+  }) async {
+    final existing = _bucket(userId)[breedId];
     if (existing == null) return;
-    _rows[breedId] = FavoriteBreed(
+    _bucket(userId)[breedId] = FavoriteBreed(
       breed: existing.breed,
       note: note,
       savedAt: existing.savedAt,
@@ -148,8 +156,8 @@ class FakeDatabaseHelper extends DatabaseHelper {
   }
 
   @override
-  Future<void> deleteFavorite(String breedId) async {
-    _rows.remove(breedId);
+  Future<void> deleteFavorite(String breedId, {String userId = ''}) async {
+    _bucket(userId).remove(breedId);
   }
 }
 
@@ -237,7 +245,7 @@ void main() {
       await tester.tap(find.byTooltip('Simpan ke favorit'));
       await tester.pumpAndSettle();
 
-      final saved = await fakeDb.getAllFavorites();
+      final saved = await fakeDb.getAllFavorites(userId: 'uid-1009');
       expect(saved.length, 1);
       expect(saved.first.breed.name, 'Affenpinscher');
 
@@ -337,7 +345,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Simpan ke favorit').first);
       await tester.pumpAndSettle();
-      expect((await fakeDb.getAllFavorites()).length, 1);
+      expect((await fakeDb.getAllFavorites(userId: 'uid-1009')).length, 1);
 
       await tester.tap(find.text('Favorit'));
       await tester.pumpAndSettle();
@@ -359,7 +367,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect((await fakeDb.getAllFavorites()), isEmpty);
+      expect((await fakeDb.getAllFavorites(userId: 'uid-1009')), isEmpty);
       expect(find.text('Belum Ada Ras Favorit'), findsOneWidget);
     },
   );

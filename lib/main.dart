@@ -93,8 +93,24 @@ class _PawPediaMaterialApp extends StatelessWidget {
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? _syncedUserId;
+
+  void _syncFavoriteUser(String? uid) {
+    if (_syncedUserId == uid) return;
+    _syncedUserId = uid;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<FavoriteProvider>().setUserId(uid);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +128,8 @@ class AuthGate extends StatelessWidget {
         }
 
         final user = snapshot.data;
+        _syncFavoriteUser(user?.uid);
+
         if (user != null) {
           return const MainShellPage();
         }

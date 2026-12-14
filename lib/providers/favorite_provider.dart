@@ -8,7 +8,7 @@ import '../services/db_helper.dart';
 class FavoriteProvider extends ChangeNotifier {
   FavoriteProvider({
     DatabaseHelper? dbHelper,
-    bool autoLoad = true,
+    bool autoLoad = false,
   }) : _dbHelper = dbHelper ?? DatabaseHelper.instance {
     if (autoLoad) {
       loadFavorites();
@@ -19,11 +19,13 @@ class FavoriteProvider extends ChangeNotifier {
 
   final List<Breed> _favorites = [];
   final Map<String, String> _notes = {};
+  String? _currentUserId;
   bool _isLoading = false;
 
   UnmodifiableListView<Breed> get favorites => UnmodifiableListView(_favorites);
   int get count => _favorites.length;
   bool get isLoading => _isLoading;
+  String? get currentUserId => _currentUserId;
 
   bool isFavorite(String breedId) {
     return _favorites.any((breed) => breed.id == breedId);
@@ -31,12 +33,37 @@ class FavoriteProvider extends ChangeNotifier {
 
   String getNote(String breedId) => _notes[breedId] ?? '';
 
+  Future<void> setUserId(String? userId) async {
+    if (_currentUserId == userId) return;
+    _currentUserId = userId;
+
+    if (userId == null || userId.isEmpty) {
+      _favorites.clear();
+      _notes.clear();
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
+
+    await loadFavorites();
+  }
+
   Future<void> loadFavorites() async {
+    final userId = _currentUserId;
+    if (userId == null || userId.isEmpty) {
+      _favorites.clear();
+      _notes.clear();
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
+
     _isLoading = true;
     notifyListeners();
 
     try {
-      final savedEntries = await _dbHelper.getAllFavorites();
+      final savedEntries = await _dbHelper.getAllFavorites(userId: userId);
+      if (_currentUserId != userId) return;
       _favorites
         ..clear()
         ..addAll(savedEntries.map((entry) => entry.breed));
@@ -66,6 +93,7 @@ class FavoriteProvider extends ChangeNotifier {
   }
 
   Future<void> addFavorite(Breed breed, {String note = ''}) async {
+    final userId = _currentUserId ?? '';
     final existingIndex = _favorites.indexWhere((item) => item.id == breed.id);
     final trimmedNote = note.trim();
 
@@ -81,22 +109,28 @@ class FavoriteProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _dbHelper.insertFavorite(breed, note: trimmedNote);
+      await _dbHelper.insertFavorite(
+        breed,
+        userId: userId,
+        note: trimmedNote,
+      );
     } catch (_) {}
   }
 
   Future<void> removeFavorite(String breedId) async {
+    final userId = _currentUserId ?? '';
     _favorites.removeWhere((item) => item.id == breedId);
     _notes.remove(breedId);
     notifyListeners();
 
     try {
-      await _dbHelper.deleteFavorite(breedId);
+      await _dbHelper.deleteFavorite(breedId, userId: userId);
     } catch (_) {}
   }
 
   Future<void> updateNote(String breedId, String note) async {
     if (!isFavorite(breedId)) return;
+    final userId = _currentUserId ?? '';
     final trimmed = note.trim();
     if (trimmed.isEmpty) {
       _notes.remove(breedId);
@@ -106,7 +140,7 @@ class FavoriteProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _dbHelper.updateFavoriteNote(breedId, trimmed);
+      await _dbHelper.updateFavoriteNote(breedId, trimmed, userId: userId);
     } catch (_) {}
   }
 }

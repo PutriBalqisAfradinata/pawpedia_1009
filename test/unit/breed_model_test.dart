@@ -56,11 +56,14 @@ class _StubDogApiService extends DogApiService {
 }
 
 class FakeDatabaseHelper extends DatabaseHelper {
-  final Map<String, FavoriteBreed> _rows = {};
+  final Map<String, Map<String, FavoriteBreed>> _rowsByUser = {};
+
+  Map<String, FavoriteBreed> _bucket(String userId) =>
+      _rowsByUser.putIfAbsent(userId, () => {});
 
   @override
-  Future<List<FavoriteBreed>> getAllFavorites() async {
-    final items = _rows.values.toList()
+  Future<List<FavoriteBreed>> getAllFavorites({String userId = ''}) async {
+    final items = _bucket(userId).values.toList()
       ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
     return items;
   }
@@ -68,10 +71,11 @@ class FakeDatabaseHelper extends DatabaseHelper {
   @override
   Future<void> insertFavorite(
     Breed breed, {
+    String userId = '',
     String note = '',
     DateTime? savedAt,
   }) async {
-    _rows[breed.id] = FavoriteBreed(
+    _bucket(userId)[breed.id] = FavoriteBreed(
       breed: breed,
       note: note,
       savedAt: savedAt ?? DateTime.now(),
@@ -79,10 +83,14 @@ class FakeDatabaseHelper extends DatabaseHelper {
   }
 
   @override
-  Future<void> updateFavoriteNote(String breedId, String note) async {
-    final existing = _rows[breedId];
+  Future<void> updateFavoriteNote(
+    String breedId,
+    String note, {
+    String userId = '',
+  }) async {
+    final existing = _bucket(userId)[breedId];
     if (existing == null) return;
-    _rows[breedId] = FavoriteBreed(
+    _bucket(userId)[breedId] = FavoriteBreed(
       breed: existing.breed,
       note: note,
       savedAt: existing.savedAt,
@@ -90,8 +98,8 @@ class FakeDatabaseHelper extends DatabaseHelper {
   }
 
   @override
-  Future<void> deleteFavorite(String breedId) async {
-    _rows.remove(breedId);
+  Future<void> deleteFavorite(String breedId, {String userId = ''}) async {
+    _bucket(userId).remove(breedId);
   }
 }
 
@@ -187,20 +195,23 @@ void main() {
   });
 
   group('Penyimpanan lokal FavoriteProvider & SettingsProvider', () {
-    test('FavoriteProvider menyimpan dan memuat ulang data dari storage', () async {
+    test('FavoriteProvider menyimpan dan memuat ulang data per user_id', () async {
       final fakeDb = FakeDatabaseHelper();
-      final provider = FavoriteProvider(dbHelper: fakeDb, autoLoad: false);
+      final provider = FavoriteProvider(dbHelper: fakeDb);
       final breed = sampleBreeds.first;
 
+      await provider.setUserId('uid-akun-1');
       await provider.toggleFavorite(breed);
       await provider.updateNote(breed.id, 'Cocok untuk apartemen');
 
-      // Simulasikan aplikasi ditutup dan dibuka ulang dengan storage yang sama
-      final reloadedProvider = FavoriteProvider(
-        dbHelper: fakeDb,
-        autoLoad: false,
-      );
-      await reloadedProvider.loadFavorites();
+      // Simulasikan login akun lain: favorit harus kosong untuk akun baru
+      await provider.setUserId('uid-akun-2');
+      expect(provider.count, 0);
+      expect(provider.isFavorite(breed.id), isFalse);
+
+      // Simulasikan aplikasi ditutup lalu dibuka kembali dengan akun 1
+      final reloadedProvider = FavoriteProvider(dbHelper: fakeDb);
+      await reloadedProvider.setUserId('uid-akun-1');
 
       expect(reloadedProvider.isFavorite(breed.id), isTrue);
       expect(reloadedProvider.count, 1);
