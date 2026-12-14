@@ -57,7 +57,10 @@ class AuthService {
       }
       return AuthUser.fromFirebaseUser(user);
     } on FirebaseAuthException catch (e) {
-      throw AuthException(mapFirebaseErrorCode(e.code), code: e.code);
+      throw AuthException(
+        mapFirebaseErrorCode(e.code, rawMessage: e.message),
+        code: e.code,
+      );
     } on AuthException {
       rethrow;
     } catch (_) {
@@ -82,7 +85,10 @@ class AuthService {
       }
       return AuthUser.fromFirebaseUser(user);
     } on FirebaseAuthException catch (e) {
-      throw AuthException(mapFirebaseErrorCode(e.code), code: e.code);
+      throw AuthException(
+        mapFirebaseErrorCode(e.code, rawMessage: e.message),
+        code: e.code,
+      );
     } on AuthException {
       rethrow;
     } catch (_) {
@@ -96,13 +102,16 @@ class AuthService {
     try {
       await _auth.signOut();
     } on FirebaseAuthException catch (e) {
-      throw AuthException(mapFirebaseErrorCode(e.code), code: e.code);
+      throw AuthException(
+        mapFirebaseErrorCode(e.code, rawMessage: e.message),
+        code: e.code,
+      );
     } catch (_) {
       throw const AuthException('Gagal keluar dari akun. Silakan coba lagi.');
     }
   }
 
-  static String mapFirebaseErrorCode(String code) {
+  static String mapFirebaseErrorCode(String code, {String? rawMessage}) {
     switch (code) {
       case 'invalid-email':
         return 'Format alamat email tidak valid.';
@@ -125,6 +134,9 @@ class AuthService {
       case 'operation-not-allowed':
         return 'Metode login email/kata sandi belum diaktifkan di Firebase.';
       default:
+        if (rawMessage != null && rawMessage.trim().isNotEmpty) {
+          return 'Autentikasi gagal ($code): ${rawMessage.trim()}';
+        }
         return 'Autentikasi gagal ($code). Silakan coba lagi.';
     }
   }
